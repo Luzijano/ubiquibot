@@ -81,13 +81,23 @@ function registerWalletWithVerification(context: Context, body: string, address:
 }
 
 export async function resolveAddress(ensName: string): Promise<string | null> {
-  // Gets the Ethereum address associated with an ENS (Ethereum Name Service) name
-  // Explicitly set provider to Ethereum mainnet
-  const provider = new ethers.providers.JsonRpcProvider(`https://rpc-bot.ubq.fi/v1/mainnet`); // mainnet required for ENS
-  const address = await provider.resolveName(ensName).catch((err) => {
-    console.trace({ err });
-    return null;
-  });
+  // Gets the Ethereum address associated with an ENS (Ethereum Name Service) name.
+  // ENS resolution must happen on Ethereum mainnet. Try Ubiquity's RPC first,
+  // then fall back to a public mainnet endpoint so /wallet does not fail when
+  // the primary RPC is temporarily unavailable.
+  const rpcUrls = ["https://rpc-bot.ubq.fi/v1/mainnet", "https://ethereum.publicnode.com"];
 
-  return address;
+  for (const rpcUrl of rpcUrls) {
+    const provider = new ethers.providers.JsonRpcProvider(rpcUrl);
+    const address = await provider.resolveName(ensName).catch((err) => {
+      console.trace({ err, rpcUrl });
+      return null;
+    });
+
+    if (address) {
+      return address;
+    }
+  }
+
+  return null;
 }
